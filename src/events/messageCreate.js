@@ -8,6 +8,8 @@ import { supportsPrefixExecution, executePrefixCommand, resolvePrefixAccessKey }
 import { resolveCommandAlias, resolveSubcommandAlias } from '../config/commands/commandAliases.js';
 import { getPrefixRestriction } from '../config/commands/prefixRestrictions.js';
 import { getGuildConfig } from '../services/config/guildConfig.js';
+import { handleAntiSpam } from '../services/protection/antiSpamService.js';
+import { handleHoneypot } from '../services/protection/honeypotService.js';
 import { getCommandPrefix, getBotMessage, isBotOwner, isCommandCategoryEnabled, isMaintenanceMode } from '../config/bot.js';
 import { enforceAbuseProtection, formatCooldownDuration } from '../utils/abuseProtection.js';
 import { createEmbed } from '../utils/embeds.js';
@@ -29,6 +31,14 @@ export default {
       if (message.author.bot || !message.guild) return;
 
       logger.debug(`Message received from ${message.author.tag}: ${message.content}`);
+
+      const protectionConfig = await getGuildConfig(client, message.guild.id);
+      if (await handleHoneypot(message, client, protectionConfig)) {
+        return;
+      }
+      if (await handleAntiSpam(message, client, protectionConfig)) {
+        return;
+      }
 
       const countingProcessed = await handleCountingGame(message, client);
       if (countingProcessed) {
