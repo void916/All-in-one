@@ -100,8 +100,19 @@ export default {
             }
         }
         
+        let autoVerified = false;
         if (config?.verification?.enabled || config?.verification?.autoVerify?.enabled) {
-            await handleVerification(member, guild, config.verification, member.client);
+            autoVerified = await handleVerification(member, guild, config.verification, member.client);
+        }
+
+        // New members get only the unverified role; the verified role comes after they verify.
+        const unverifiedRoleId = config?.verification?.unverifiedRoleId;
+        const verifiedRoleId = config?.verification?.roleId;
+        if (config?.verification?.enabled && unverifiedRoleId && !autoVerified && !member.roles.cache.has(verifiedRoleId)) {
+            const unverifiedRole = guild.roles.cache.get(unverifiedRoleId);
+            if (unverifiedRole) {
+                await assignRoleSafely(member, unverifiedRole);
+            }
         }
 
         try {
@@ -171,6 +182,7 @@ async function handleVerification(member, guild, verificationConfig, client) {
                 roleName: result.roleName,
                 criteria: result.criteria
             });
+            return true;
         } else {
             logger.debug('User not auto-verified on join', {
                 guildId: guild.id,
@@ -187,6 +199,7 @@ async function handleVerification(member, guild, verificationConfig, client) {
             error: error.message
         });
     }
+    return false;
 }
 
 async function assignRoleSafely(member, role) {

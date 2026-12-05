@@ -93,6 +93,18 @@ export async function verifyUser(client, guildId, userId, options = {}) {
 
         await member.roles.add(verifiedRole.id, `User verified (${source})`);
 
+        const unverifiedRoleId = guildConfig.verification.unverifiedRoleId;
+        if (unverifiedRoleId && member.roles.cache.has(unverifiedRoleId)) {
+            await member.roles.remove(unverifiedRoleId, `User verified (${source})`).catch((error) => {
+                logger.warn('Failed to remove unverified role after verification', {
+                    guildId,
+                    userId,
+                    roleId: unverifiedRoleId,
+                    error: error.message
+                });
+            });
+        }
+
         logVerificationAction(client, guildId, userId, 'verified', {
             source,
             roleId: verifiedRole.id,
@@ -357,6 +369,18 @@ export async function removeVerification(client, guildId, userId, options = {}) 
             verifiedRole.id, 
             `Verification removed by ${moderatorId || 'system'}: ${reason}`
         );
+
+        const unverifiedRoleId = guildConfig.verification.unverifiedRoleId;
+        if (unverifiedRoleId && guild.roles.cache.has(unverifiedRoleId)) {
+            await member.roles.add(unverifiedRoleId, 'Verification removed').catch((error) => {
+                logger.warn('Failed to re-add unverified role after verification removal', {
+                    guildId,
+                    userId,
+                    roleId: unverifiedRoleId,
+                    error: error.message
+                });
+            });
+        }
 
         logVerificationAction(client, guildId, userId, 'removed', {
             removedBy: moderatorId,

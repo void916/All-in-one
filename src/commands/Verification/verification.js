@@ -30,6 +30,12 @@ export default {
                         .setDescription("Role to give to verified users")
                         .setRequired(true)
                 )
+                .addRoleOption(option =>
+                    option
+                        .setName("unverified_role")
+                        .setDescription("Role given when a member joins and removed once they verify")
+                        .setRequired(false)
+                )
                 .addStringOption(option =>
                     option
                         .setName("message")
@@ -100,6 +106,7 @@ export default {
 async function handleSetup(interaction, guild, client) {
     const verificationChannel = interaction.options.getChannel("verification_channel");
     const verifiedRole = interaction.options.getRole("verified_role");
+    const unverifiedRole = interaction.options.getRole("unverified_role");
     const message = interaction.options.getString("message") || botConfig.verification.defaultMessage;
     const buttonText = interaction.options.getString("button_text") || botConfig.verification.defaultButtonText;
     const botMember = guild.members.me;
@@ -147,6 +154,25 @@ async function handleSetup(interaction, guild, client) {
             'Please choose a normal assignable role (not @everyone or an integration-managed role).',
             { roleId: verifiedRole.id, managed: verifiedRole.managed }
         );
+    }
+
+    if (unverifiedRole) {
+        if (unverifiedRole.id === verifiedRole.id) {
+            throw createError(
+                'Unverified role equals verified role',
+                ErrorTypes.VALIDATION,
+                'The unverified role and the verified role must be different roles.',
+                { roleId: unverifiedRole.id }
+            );
+        }
+        if (unverifiedRole.id === guild.id || unverifiedRole.managed || unverifiedRole.position >= botMember.roles.highest.position) {
+            throw createError(
+                'Invalid unverified role selected',
+                ErrorTypes.VALIDATION,
+                'The unverified role must be a normal role below my highest role (not @everyone or an integration-managed role).',
+                { roleId: unverifiedRole.id }
+            );
+        }
     }
 
     const botRole = botMember.roles.highest;
@@ -205,6 +231,7 @@ async function handleSetup(interaction, guild, client) {
         channelId: verificationChannel.id,
         messageId: verifyMessage.id,
         roleId: verifiedRole.id,
+        unverifiedRoleId: unverifiedRole ? unverifiedRole.id : null,
         message: message,
         buttonText: buttonText
     };
@@ -217,6 +244,7 @@ async function handleSetup(interaction, guild, client) {
             [
                 `Channel: ${verificationChannel}`,
                 `Verified Role: ${verifiedRole}`,
+                `Unverified Role: ${unverifiedRole ?? 'None'}`,
                 `Button Text: ${buttonText}`
             ].join('\n')
         )]
