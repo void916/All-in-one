@@ -10,6 +10,7 @@ import {
 } from 'discord.js';
 import { buildStandardLogEmbed, formatLogLine } from '../utils/logging/logEmbeds.js';
 import { getGuildConfig } from './config/guildConfig.js';
+import { resolveTicketPanel } from '../utils/ticket/ticketPanels.js';
 import { getTicketData, saveTicketData, deleteTicketData, getOpenTicketCountForUser, incrementTicketCounter } from '../utils/database.js';
 import { logger } from '../utils/logger.js';
 import { createEmbed, errorEmbed } from '../utils/embeds.js';
@@ -70,8 +71,8 @@ function buildTicketControlRow({ claimedBy = null } = {}) {
   );
 }
 
-export const getUserTicketCount = wrapServiceBoundary(async function getUserTicketCount(guildId, userId) {
-  return await getOpenTicketCountForUser(guildId, userId);
+export const getUserTicketCount = wrapServiceBoundary(async function getUserTicketCount(guildId, userId, panelId = null) {
+  return await getOpenTicketCountForUser(guildId, userId, panelId);
 }, {
   service: TICKET_SERVICE,
   operation: 'getUserTicketCount',
@@ -79,13 +80,14 @@ export const getUserTicketCount = wrapServiceBoundary(async function getUserTick
   context: {},
 });
 
-export async function createTicket(guild, member, categoryId, reason = 'No reason provided', priority = 'none') {
+export async function createTicket(guild, member, categoryId, reason = 'No reason provided', priority = 'none', panelId = null) {
   try {
     const config = await getGuildConfig(guild.client, guild.id);
     const ticketConfig = config.tickets || {};
+    const panel = resolveTicketPanel(config, panelId);
     
-    const maxTicketsPerUser = config.maxTicketsPerUser ?? 3;
-    const currentTicketCount = await getUserTicketCount(guild.id, member.id);
+    const maxTicketsPerUser = panel.maxTickets;
+    const currentTicketCount = await getUserTicketCount(guild.id, member.id, panel.id);
     
     if (currentTicketCount >= maxTicketsPerUser) {
       ticketUserError(
@@ -145,8 +147,8 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
             PermissionFlagsBits.ReadMessageHistory,
           ],
         },
-        ...(config.ticketStaffRoleId ? [{
-          id: config.ticketStaffRoleId,
+        ...(panel.staffRoleId ? [{
+          id: panel.staffRoleId,
           allow: [
             PermissionFlagsBits.ViewChannel,
             PermissionFlagsBits.SendMessages,
@@ -166,6 +168,7 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
       claimedBy: null,
       priority: priority || 'none',
       reason,
+      panelId: panel.id,
     };
     
     await saveTicketData(guild.id, channel.id, ticketData);
@@ -200,7 +203,7 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
       );
     }
     
-    const staffMention = config.ticketStaffRoleId ? ` <@&${config.ticketStaffRoleId}>` : '';
+    const staffMention = panel.staffRoleId ? ` <@&${panel.staffRoleId}>` : '';
     const messageContent = `${member.toString()}${staffMention}`;
     
     const ticketMessage = await channel.send({ 
@@ -241,8 +244,9 @@ export async function closeTicket(channel, closer, reason = 'No reason provided'
     const ticketData = requireTicket(await getTicketData(channel.guild.id, channel.id), channel);
     
     const config = await getGuildConfig(channel.client, channel.guild.id);
-    const dmOnClose = config.dmOnClose !== false;
-    const closedCategoryId = config.ticketClosedCategoryId || null;
+    const closePanel = resolveTicketPanel(config, ticketData.panelId);
+    const dmOnClose = closePanel.dmOnClose;
+    const closedCategoryId = closePanel.closedCategoryId;
     let movedToClosedCategory = false;
     
     ticketData.status = 'closed';
@@ -519,7 +523,7 @@ export async function reopenTicket(channel, reopener) {
     }
 
     const config = await getGuildConfig(channel.client, channel.guild.id);
-    const openCategoryId = config.ticketCategoryId || null;
+    const openCategoryId = resolveTicketPanel(config, ticketData.panelId).categoryId;
     let movedToOpenCategory = false;
     let openCategoryMoveFailed = false;
     

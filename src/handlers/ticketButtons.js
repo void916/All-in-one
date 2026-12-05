@@ -2,6 +2,7 @@ import { ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder, Attac
 import { createEmbed, successEmbed } from '../utils/embeds.js';
 import { createTicket, closeTicket, claimTicket, updateTicketPriority } from '../services/ticket.js';
 import { getGuildConfig } from '../services/config/guildConfig.js';
+import { resolveTicketPanel } from '../utils/ticket/ticketPanels.js';
 import { logTicketEvent } from '../utils/ticket/ticketLogging.js';
 import { logger } from '../utils/logger.js';
 import { InteractionHelper } from '../utils/interactionHelper.js';
@@ -104,7 +105,7 @@ async function ensureTicketPermission(interaction, client, actionLabel, options 
 
 const createTicketHandler = {
   name: 'create_ticket',
-  async execute(interaction, client) {
+  async execute(interaction, client, args = []) {
     try {
       if (!(await ensureGuildContext(interaction))) return;
 
@@ -116,18 +117,19 @@ const createTicketHandler = {
       }
 
       const config = await getGuildConfig(client, interaction.guildId);
-      const maxTicketsPerUser = config.maxTicketsPerUser || 3;
+      const panel = resolveTicketPanel(config, args[0]);
+      const maxTicketsPerUser = panel.maxTickets;
       
       const { getUserTicketCount } = await import('../services/ticket.js');
-      const currentTicketCount = await getUserTicketCount(interaction.guildId, interaction.user.id);
+      const currentTicketCount = await getUserTicketCount(interaction.guildId, interaction.user.id, panel.id);
       
       if (currentTicketCount >= maxTicketsPerUser) {
         return await replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: `You have reached the maximum number of open tickets (${maxTicketsPerUser}).\n\nPlease close your existing tickets before creating a new one.\n\n**Current Tickets:** ${currentTicketCount}/${maxTicketsPerUser}` });
       }
       
       const modal = new ModalBuilder()
-        .setCustomId('create_ticket_modal')
-        .setTitle('Create a Ticket');
+        .setCustomId(panel.id === 'default' ? 'create_ticket_modal' : `create_ticket_modal:${panel.id}`)
+        .setTitle(`Create a Ticket${panel.id === 'default' ? '' : ` - ${panel.name}`}`.slice(0, 45));
 
       const reasonInput = new TextInputBuilder()
         .setCustomId('reason')
@@ -152,7 +154,7 @@ const createTicketHandler = {
 
 const createTicketModalHandler = {
   name: 'create_ticket_modal',
-  async execute(interaction, client) {
+  async execute(interaction, client, args = []) {
     try {
       if (!(await ensureGuildContext(interaction))) return;
 
@@ -161,13 +163,16 @@ const createTicketModalHandler = {
       
       const reason = interaction.fields.getTextInputValue('reason');
       const config = await getGuildConfig(client, interaction.guildId);
-      const categoryId = config.ticketCategoryId || null;
+      const panel = resolveTicketPanel(config, args[0]);
+      const categoryId = panel.categoryId;
       
       const { channel } = await createTicket(
         interaction.guild,
         interaction.member,
         categoryId,
-        reason
+        reason,
+        'none',
+        panel.id
       );
       await interaction.editReply({
         embeds: [successEmbed(

@@ -6,6 +6,7 @@ import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { logger } from '../../utils/logger.js';
 import { handleInteractionError, replyUserError, ErrorTypes } from '../../utils/errorHandler.js';
 
+import { DEFAULT_PANEL_ID, MAX_TICKET_PANELS, slugifyPanelName, panelCustomId } from '../../utils/ticket/ticketPanels.js';
 import ticketConfig from './modules/ticket_dashboard.js';
 
 export default {
@@ -84,6 +85,13 @@ export default {
                         .setName("dm_on_close")
                         .setDescription("Send DM to user when their ticket is closed (default: true)")
                         .setRequired(false),
+                )
+                .addStringOption((option) =>
+                    option
+                        .setName("name")
+                        .setDescription("Name for an additional ticket panel (e.g. Reports). Required after the first panel.")
+                        .setMaxLength(30)
+                        .setRequired(false),
                 ),
         )
         .addSubcommand((subcommand) =>
@@ -120,8 +128,27 @@ export default {
 
         if (subcommand === "setup") {
             const existingConfig = await getGuildConfig(client, interaction.guildId);
-            if (existingConfig?.ticketPanelChannelId) {
-                return await replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: `This server already has a ticket system set up (panel in <#${existingConfig.ticketPanelChannelId}>).\n\nOnly one ticket system is supported per server. Use \`/ticket dashboard\` to edit or update the existing setup, or select **Delete System** from the dashboard to remove it and start fresh.` });
+            const panelName = interaction.options.getString("name")?.trim() || null;
+            const hasDefaultPanel = Boolean(existingConfig?.ticketPanelChannelId);
+            const isExtraPanel = hasDefaultPanel || Boolean(panelName);
+            let extraPanelId = null;
+
+            if (hasDefaultPanel && !panelName) {
+                return await replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: `This server already has a ticket panel (in <#${existingConfig.ticketPanelChannelId}>).\n\nTo add another ticket system, run \`/ticket setup\` again with the \`name\` option (e.g. Reports). Use \`/ticket dashboard\` to edit the first one.` });
+            }
+
+            if (isExtraPanel) {
+                extraPanelId = slugifyPanelName(panelName);
+                const panels = existingConfig.ticketPanels || {};
+                if (!extraPanelId || extraPanelId === DEFAULT_PANEL_ID) {
+                    return await replyUserError(interaction, { type: ErrorTypes.VALIDATION, message: 'Please choose a different panel name (letters and numbers).' });
+                }
+                if (panels[extraPanelId]) {
+                    return await replyUserError(interaction, { type: ErrorTypes.VALIDATION, message: `A ticket panel named **${panels[extraPanelId].name}** already exists.` });
+                }
+                if (Object.keys(panels).length + 1 >= MAX_TICKET_PANELS) {
+                    return await replyUserError(interaction, { type: ErrorTypes.VALIDATION, message: `A server can have at most ${MAX_TICKET_PANELS} ticket panels.` });
+                }
             }
 
             const panelChannel =
@@ -137,14 +164,14 @@ const panelMessage = interaction.options.getString("panel_message") || "Click th
 const dmOnClose = interaction.options.getBoolean("dm_on_close") !== false;
 
             const setupEmbed = createEmbed({ 
-                title: "Support Tickets", 
+                title: isExtraPanel ? `${panelName} Tickets` : "Support Tickets", 
 description: panelMessage,
                 color: getColor('info')
             });
 
             const ticketButton = new ActionRowBuilder().addComponents(
                 new ButtonBuilder()
-                    .setCustomId("create_ticket")
+                    .setCustomId(panelCustomId(extraPanelId))
 .setLabel(buttonLabel)
                     .setStyle(ButtonStyle.Primary)
                     .setEmoji("📩"),
@@ -158,6 +185,24 @@ description: panelMessage,
 
                 if (client.db && interaction.guildId) {
                     const currentConfig = existingConfig;
+                    if (isExtraPanel) {
+                        currentConfig.ticketPanels = {
+                            ...(currentConfig.ticketPanels || {}),
+                            [extraPanelId]: {
+                                id: extraPanelId,
+                                name: panelName,
+                                channelId: panelChannel.id,
+                                messageId: sentPanel?.id || null,
+                                message: panelMessage,
+                                buttonLabel,
+                                categoryId: categoryChannel ? categoryChannel.id : null,
+                                closedCategoryId: closedCategoryChannel ? closedCategoryChannel.id : null,
+                                staffRoleId: staffRole ? staffRole.id : null,
+                                maxTickets: maxTicketsPerUser,
+                                dmOnClose,
+                            },
+                        };
+                    } else {
                     currentConfig.ticketCategoryId = categoryChannel ? categoryChannel.id : null;
                     currentConfig.ticketClosedCategoryId = closedCategoryChannel ? closedCategoryChannel.id : null;
                     currentConfig.ticketStaffRoleId = staffRole ? staffRole.id : null;
@@ -167,6 +212,7 @@ description: panelMessage,
                     currentConfig.ticketButtonLabel = buttonLabel;
                     currentConfig.maxTicketsPerUser = maxTicketsPerUser;
                     currentConfig.dmOnClose = dmOnClose;
+                    }
 
                     await setGuildConfig(client, interaction.guildId, currentConfig);
                     logger.info('Ticket configuration saved', {
