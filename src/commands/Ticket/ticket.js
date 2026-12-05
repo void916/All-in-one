@@ -1,12 +1,12 @@
 import { getColor } from '../../config/bot.js';
-import { SlashCommandBuilder, PermissionFlagsBits, PermissionsBitField, ChannelType, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } from 'discord.js';
+import { SlashCommandBuilder, PermissionFlagsBits, PermissionsBitField, ChannelType, ActionRowBuilder, ButtonBuilder, StringSelectMenuBuilder, ButtonStyle, MessageFlags } from 'discord.js';
 import { createEmbed, successEmbed, infoEmbed, warningEmbed } from '../../utils/embeds.js';
 import { getGuildConfig, setGuildConfig } from '../../services/config/guildConfig.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { logger } from '../../utils/logger.js';
 import { handleInteractionError, replyUserError, ErrorTypes } from '../../utils/errorHandler.js';
 
-import { DEFAULT_PANEL_ID, slugifyPanelName, panelCustomId } from '../../utils/ticket/ticketPanels.js';
+import { DEFAULT_PANEL_ID, resolveTicketPanel, slugifyPanelName, panelCustomId } from '../../utils/ticket/ticketPanels.js';
 import ticketConfig from './modules/ticket_dashboard.js';
 
 export default {
@@ -96,6 +96,37 @@ export default {
         )
         .addSubcommand((subcommand) =>
             subcommand
+                .setName("dropdown")
+                .setDescription("Post one message with a dropdown to pick between your ticket panels.")
+                .addChannelOption((option) =>
+                    option
+                        .setName("panel_channel")
+                        .setDescription("The channel where the dropdown will be sent.")
+                        .addChannelTypes(ChannelType.GuildText)
+                        .setRequired(true),
+                )
+                .addStringOption((option) =>
+                    option
+                        .setName("panel_message")
+                        .setDescription("The message shown above the dropdown.")
+                        .setRequired(true),
+                )
+                .addStringOption((option) =>
+                    option
+                        .setName("panels")
+                        .setDescription("Panel names, comma separated (default: all). Use \"default\" for the first panel.")
+                        .setRequired(false),
+                )
+                .addStringOption((option) =>
+                    option
+                        .setName("placeholder")
+                        .setDescription("Dropdown placeholder text (default: Select a ticket type)")
+                        .setMaxLength(100)
+                        .setRequired(false),
+                ),
+        )
+        .addSubcommand((subcommand) =>
+            subcommand
                 .setName("dashboard")
                 .setDescription("Open the interactive ticket system dashboard"),
         ),
@@ -124,6 +155,66 @@ export default {
 
         if (subcommand === "dashboard") {
             return ticketConfig.execute(interaction, config, client);
+        }
+
+        if (subcommand === "dropdown") {
+            const config = await getGuildConfig(client, interaction.guildId);
+            const available = [];
+            if (config?.ticketPanelChannelId) {
+                available.push({ id: DEFAULT_PANEL_ID, name: resolveTicketPanel(config, DEFAULT_PANEL_ID).name });
+            }
+            for (const [id, panel] of Object.entries(config?.ticketPanels || {})) {
+                available.push({ id, name: panel.name || id });
+            }
+
+            if (available.length === 0) {
+                return await replyUserError(interaction, { type: ErrorTypes.VALIDATION, message: 'Set up at least one ticket panel with `/ticket setup` first.' });
+            }
+
+            const wanted = interaction.options.getString("panels");
+            let chosen = available;
+            if (wanted) {
+                chosen = [];
+                const unknown = [];
+                for (const raw of wanted.split(",")) {
+                    const key = raw.trim();
+                    if (!key) continue;
+                    const slug = slugifyPanelName(key);
+                    const match = (config?.ticketPanels?.[slug] && available.find((p) => p.id === slug))
+                        || (key.toLowerCase() === DEFAULT_PANEL_ID && available.find((p) => p.id === DEFAULT_PANEL_ID));
+                    if (!match) unknown.push(key);
+                    else if (!chosen.includes(match)) chosen.push(match);
+                }
+                if (unknown.length || chosen.length === 0) {
+                    return await replyUserError(interaction, { type: ErrorTypes.VALIDATION, message: `Unknown panel name(s): ${unknown.join(', ') || wanted}.\nAvailable: ${available.map((p) => p.id === DEFAULT_PANEL_ID ? 'default' : p.name).join(', ')}` });
+                }
+            }
+
+            if (chosen.length > 25) {
+                return await replyUserError(interaction, { type: ErrorTypes.VALIDATION, message: 'A dropdown can show at most 25 options. Pick fewer panels with the `panels` option.' });
+            }
+
+            const panelChannel = interaction.options.getChannel("panel_channel");
+            const panelMessage = interaction.options.getString("panel_message");
+            const placeholder = interaction.options.getString("placeholder") || "Select a ticket type";
+
+            const menu = new StringSelectMenuBuilder()
+                .setCustomId("ticket_panel_select")
+                .setPlaceholder(placeholder)
+                .addOptions(chosen.map((p) => ({ label: p.name.slice(0, 100), value: p.id })));
+
+            try {
+                await panelChannel.send({
+                    embeds: [createEmbed({ title: "Support Tickets", description: panelMessage, color: getColor('info') })],
+                    components: [new ActionRowBuilder().addComponents(menu)],
+                });
+                return await InteractionHelper.safeEditReply(interaction, {
+                    embeds: [successEmbed("Ticket Dropdown Sent", `Dropdown with ${chosen.length} option(s) sent to ${panelChannel}: ${chosen.map((p) => p.name).join(', ')}.`)],
+                });
+            } catch (error) {
+                logger.error('Ticket dropdown error', { error: error.message, guildId: interaction.guildId });
+                return await replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: 'Could not send the dropdown. Check the bot can send messages in that channel.' });
+            }
         }
 
         if (subcommand === "setup") {
