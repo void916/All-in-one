@@ -6,7 +6,7 @@ import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { logger } from '../../utils/logger.js';
 import { handleInteractionError, replyUserError, ErrorTypes } from '../../utils/errorHandler.js';
 
-import { DEFAULT_PANEL_ID, MAX_TICKET_PANELS, slugifyPanelName, panelCustomId } from '../../utils/ticket/ticketPanels.js';
+import { DEFAULT_PANEL_ID, slugifyPanelName, panelCustomId } from '../../utils/ticket/ticketPanels.js';
 import ticketConfig from './modules/ticket_dashboard.js';
 
 export default {
@@ -145,9 +145,6 @@ export default {
                 }
                 if (panels[extraPanelId]) {
                     return await replyUserError(interaction, { type: ErrorTypes.VALIDATION, message: `A ticket panel named **${panels[extraPanelId].name}** already exists.` });
-                }
-                if (Object.keys(panels).length + 1 >= MAX_TICKET_PANELS) {
-                    return await replyUserError(interaction, { type: ErrorTypes.VALIDATION, message: `A server can have at most ${MAX_TICKET_PANELS} ticket panels.` });
                 }
             }
 

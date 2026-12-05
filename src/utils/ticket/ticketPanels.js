@@ -1,5 +1,4 @@
 export const DEFAULT_PANEL_ID = 'default';
-export const MAX_TICKET_PANELS = 10;
 
 export function slugifyPanelName(name) {
   return String(name || '')
