@@ -31,6 +31,7 @@ const EVENT_TYPES = {
   LEVELING_MILESTONE: 'leveling.milestone',
 
   MESSAGE_DELETE: 'message.delete',
+  MESSAGE_PROHIBITED_PING: 'message.prohibitedping',
   MESSAGE_EDIT: 'message.edit',
   MESSAGE_BULK_DELETE: 'message.bulkdelete',
 
@@ -78,6 +79,7 @@ const EVENT_COLORS = {
   'leveling.levelup': 0x00ff00,
   'leveling.milestone': 0xFFD700,
   'message.delete': 0x8b0000,
+  'message.prohibitedping': 0xED4245,
   'message.edit': 0xFFA500,
   'message.bulkdelete': 0xFF0000,
   'role.create': 0x2ecc71,
@@ -118,6 +120,7 @@ const EVENT_ICONS = {
   'leveling.levelup': '📈',
   'leveling.milestone': '🏆',
   'message.delete': '❌',
+  'message.prohibitedping': '🚫',
   'message.edit': '✏️',
   'message.bulkdelete': '🗑️',
   'role.create': '➕',
