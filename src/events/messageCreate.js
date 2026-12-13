@@ -10,6 +10,7 @@ import { getPrefixRestriction } from '../config/commands/prefixRestrictions.js';
 import { getGuildConfig } from '../services/config/guildConfig.js';
 import { handleAntiSpam } from '../services/protection/antiSpamService.js';
 import { handleHoneypot } from '../services/protection/honeypotService.js';
+import { handleAntiPublicPing } from '../services/protection/antiPublicPingService.js';
 import { getCommandPrefix, getBotMessage, isBotOwner, isCommandCategoryEnabled, isMaintenanceMode } from '../config/bot.js';
 import { enforceAbuseProtection, formatCooldownDuration } from '../utils/abuseProtection.js';
 import { createEmbed } from '../utils/embeds.js';
@@ -34,6 +35,9 @@ export default {
 
       const protectionConfig = await getGuildConfig(client, message.guild.id);
       if (await handleHoneypot(message, client, protectionConfig)) {
+        return;
+      }
+      if (await handleAntiPublicPing(message, client, protectionConfig)) {
         return;
       }
       if (await handleAntiSpam(message, client, protectionConfig)) {
