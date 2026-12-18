@@ -491,7 +491,7 @@ async function handleButtonStyle(selectInteraction, rootInteraction, guildConfig
         await replyUserError(submitted, { type: ErrorTypes.VALIDATION, message: 'Choose Primary, Secondary, Success, or Danger.' });
         return;
     }
-    const normalized = style[0].toUpperCase() + style.slice(1).toLower();
+    const normalized = style[0].toUpperCase() + style.slice(1).toLowerCase();
     guildConfig.ticketButtonStyle = normalized;
     await setGuildConfig(client, guildId, guildConfig);
     const panelUpdated = await updateLivePanel(client, rootInteraction.guild, guildConfig, guildId);
