@@ -3,6 +3,7 @@
 import { db, getFromDb, setInDb, getWarningsKey, getWarningsPrefix } from '../../utils/database.js';
 import { logger } from '../../utils/logger.js';
 import { createError, ErrorTypes, wrapServiceClassMethods } from '../../utils/errorHandler.js';
+import { canRemoveWarning } from '../../utils/warningPermissions.js';
 
 class WarningService {
 
@@ -62,7 +63,21 @@ class WarningService {
     return warnings.length;
   }
 
-  static async removeWarning(guildId, userId, warningId) {
+  static async removeWarning(guildId, userId, warningId, {
+    actorId,
+    isOwnershipTeamMember = false,
+  } = {}) {
+    if (!canRemoveWarning({ actorId, warnedUserId: userId, isOwnershipTeamMember })) {
+      throw createError(
+        'Cannot remove own warning',
+        ErrorTypes.PERMISSION,
+        actorId
+          ? 'You cannot remove your own warning. A member of the Ownership Team must remove it.'
+          : 'Could not verify permission to remove this warning.',
+        { guildId, userId, warningId, actorId, service: 'warningService', operation: 'removeWarning' }
+      );
+    }
+
     const key = getWarningsKey(guildId, userId);
     const warnings = await getFromDb(key, []);
 
@@ -83,7 +98,21 @@ class WarningService {
     return { removed: true };
   }
 
-  static async clearWarnings(guildId, userId) {
+  static async clearWarnings(guildId, userId, {
+    actorId,
+    isOwnershipTeamMember = false,
+  } = {}) {
+    if (!canRemoveWarning({ actorId, warnedUserId: userId, isOwnershipTeamMember })) {
+      throw createError(
+        'Cannot remove own warning',
+        ErrorTypes.PERMISSION,
+        actorId
+          ? 'You cannot clear your own warnings. A member of the Ownership Team must remove them.'
+          : 'Could not verify permission to clear these warnings.',
+        { guildId, userId, actorId, service: 'warningService', operation: 'clearWarnings' }
+      );
+    }
+
     const key = getWarningsKey(guildId, userId);
     const warnings = await getFromDb(key, []);
     const count = warnings.length;

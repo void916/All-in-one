@@ -5,13 +5,31 @@ import { InteractionHelper } from '../utils/interactionHelper.js';
 import { logger } from '../utils/logger.js';
 
 import { replyUserError, ErrorTypes } from '../utils/errorHandler.js';
+import { canRemoveWarning, isOwnershipTeamMember } from '../utils/warningPermissions.js';
+
+function denyOwnWarningRemoval(interaction) {
+  return replyUserError(interaction, {
+    type: ErrorTypes.PERMISSION,
+    message: 'You cannot remove your own warning. A member of the Ownership Team must remove it.',
+  });
+}
+
 const warningDeleteSpecificHandler = {
   name: 'warning_delete_specific',
   async execute(interaction, client) {
     try {
       const [, targetUserId, originalModeratorId] = interaction.customId.split(':');
-      
-      if (interaction.user.id !== originalModeratorId) {
+      const isOwner = isOwnershipTeamMember(interaction.member);
+
+      if (!canRemoveWarning({
+        actorId: interaction.user.id,
+        warnedUserId: targetUserId,
+        isOwnershipTeamMember: isOwner,
+      })) {
+        return await denyOwnWarningRemoval(interaction);
+      }
+
+      if (interaction.user.id !== originalModeratorId && !isOwner) {
         return await replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'Only the moderator who viewed these warnings can delete them.' });
       }
 
@@ -43,8 +61,17 @@ const warningClearAllHandler = {
   async execute(interaction, client) {
     try {
       const [, targetUserId, originalModeratorId] = interaction.customId.split(':');
-      
-      if (interaction.user.id !== originalModeratorId) {
+      const isOwner = isOwnershipTeamMember(interaction.member);
+
+      if (!canRemoveWarning({
+        actorId: interaction.user.id,
+        warnedUserId: targetUserId,
+        isOwnershipTeamMember: isOwner,
+      })) {
+        return await denyOwnWarningRemoval(interaction);
+      }
+
+      if (interaction.user.id !== originalModeratorId && !isOwner) {
         return await replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'Only the moderator who viewed these warnings can clear them.' });
       }
 
@@ -78,8 +105,17 @@ const warningClearAllHandler = {
 async function warningDeleteModalHandler(interaction, client) {
   try {
     const [, targetUserId, originalModeratorId] = interaction.customId.split(':');
-    
-    if (interaction.user.id !== originalModeratorId) {
+    const isOwner = isOwnershipTeamMember(interaction.member);
+
+    if (!canRemoveWarning({
+      actorId: interaction.user.id,
+      warnedUserId: targetUserId,
+      isOwnershipTeamMember: isOwner,
+    })) {
+      return await denyOwnWarningRemoval(interaction);
+    }
+
+    if (interaction.user.id !== originalModeratorId && !isOwner) {
       return await replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'Only the original moderator can delete warnings.' });
     }
 
@@ -101,7 +137,10 @@ async function warningDeleteModalHandler(interaction, client) {
     }
 
     const warningToDelete = warnings[warningNumber - 1];
-    await WarningService.removeWarning(guildId, targetUserId, warningToDelete.id);
+    await WarningService.removeWarning(guildId, targetUserId, warningToDelete.id, {
+      actorId: interaction.user.id,
+      isOwnershipTeamMember: isOwner,
+    });
 
     const targetUser = await client.users.fetch(targetUserId).catch(() => null);
     const targetName = targetUser ? targetUser.username : 'the user';
@@ -124,8 +163,17 @@ async function warningDeleteModalHandler(interaction, client) {
 async function warningClearConfirmModalHandler(interaction, client) {
   try {
     const [, targetUserId, originalModeratorId] = interaction.customId.split(':');
-    
-    if (interaction.user.id !== originalModeratorId) {
+    const isOwner = isOwnershipTeamMember(interaction.member);
+
+    if (!canRemoveWarning({
+      actorId: interaction.user.id,
+      warnedUserId: targetUserId,
+      isOwnershipTeamMember: isOwner,
+    })) {
+      return await denyOwnWarningRemoval(interaction);
+    }
+
+    if (interaction.user.id !== originalModeratorId && !isOwner) {
       return await replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'Only the original moderator can clear warnings.' });
     }
 
@@ -138,7 +186,10 @@ async function warningClearConfirmModalHandler(interaction, client) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
     const guildId = interaction.guildId;
-    const { count } = await WarningService.clearWarnings(guildId, targetUserId);
+    const { count } = await WarningService.clearWarnings(guildId, targetUserId, {
+      actorId: interaction.user.id,
+      isOwnershipTeamMember: isOwner,
+    });
 
     const targetUser = await client.users.fetch(targetUserId).catch(() => null);
     const targetName = targetUser ? targetUser.username : 'the user';

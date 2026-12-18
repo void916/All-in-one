@@ -5,6 +5,8 @@ import { logEvent } from '../../utils/moderation.js';
 import { logger } from '../../utils/logger.js';
 import { WarningService } from '../../services/moderation/warningService.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
+import { replyUserError, ErrorTypes } from '../../utils/errorHandler.js';
+import { isOwnershipTeamMember } from '../../utils/warningPermissions.js';
 
 export default {
     data: new SlashCommandBuilder()
@@ -15,11 +17,18 @@ export default {
                 .setName("target")
                 .setRequired(true)
                 .setDescription("User to check warnings for"),
-        )
-        .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers),
+        ),
     category: "moderation",
 
     async execute(interaction, config, client) {
+        const isOwner = isOwnershipTeamMember(interaction.member);
+        if (!isOwner && !interaction.memberPermissions?.has(PermissionFlagsBits.ModerateMembers)) {
+            return replyUserError(interaction, {
+                type: ErrorTypes.PERMISSION,
+                message: 'You need **Moderate Members** permission or the **Ownership Team** role to use this command.',
+            });
+        }
+
         const deferSuccess = await InteractionHelper.safeDefer(interaction);
         if (!deferSuccess) {
             logger.warn(`Warnings interaction defer failed`, {
