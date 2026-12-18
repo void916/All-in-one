@@ -6,7 +6,7 @@ import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { logger } from '../../utils/logger.js';
 import { handleInteractionError, replyUserError, ErrorTypes } from '../../utils/errorHandler.js';
 
-import { DEFAULT_PANEL_ID, resolveTicketPanel, slugifyPanelName, panelCustomId } from '../../utils/ticket/ticketPanels.js';
+import { DEFAULT_PANEL_ID, resolveTicketPanel, slugifyPanelName, panelCustomId, normalizePanelStyle, normalizePanelColor } from '../../utils/ticket/ticketPanels.js';
 import ticketConfig from './modules/ticket_dashboard.js';
 
 export default {
@@ -88,6 +88,32 @@ export default {
                 )
                 .addStringOption((option) =>
                     option
+                        .setName("button_emoji")
+                        .setDescription("Emoji shown on the ticket button (for example 🎫)")
+                        .setMaxLength(100)
+                        .setRequired(false),
+                )
+                .addStringOption((option) =>
+                    option
+                        .setName("button_style")
+                        .setDescription("Color/style of the ticket button")
+                        .addChoices(
+                            { name: 'Primary (Blurple)', value: 'Primary' },
+                            { name: 'Secondary (Grey)', value: 'Secondary' },
+                            { name: 'Success (Green)', value: 'Success' },
+                            { name: 'Danger (Red)', value: 'Danger' },
+                        )
+                        .setRequired(false),
+                )
+                .addStringOption((option) =>
+                    option
+                        .setName("panel_color")
+                        .setDescription("Panel embed color in hex format (for example #5865F2)")
+                        .setMaxLength(7)
+                        .setRequired(false),
+                )
+                .addStringOption((option) =>
+                    option
                         .setName("name")
                         .setDescription("Name for an additional ticket panel (e.g. Reports). Required after the first panel.")
                         .setMaxLength(30)
@@ -115,6 +141,13 @@ export default {
                     option
                         .setName("panels")
                         .setDescription("Panel names, comma separated (default: all). Use \"default\" for the first panel.")
+                        .setRequired(false),
+                )
+                .addStringOption((option) =>
+                    option
+                        .setName("panel_color")
+                        .setDescription("Multipanel embed color in hex format (for example #5865F2)")
+                        .setMaxLength(7)
                         .setRequired(false),
                 ),
         )
@@ -154,10 +187,10 @@ export default {
             const config = await getGuildConfig(client, interaction.guildId);
             const available = [];
             if (config?.ticketPanelChannelId) {
-                available.push({ id: DEFAULT_PANEL_ID, name: resolveTicketPanel(config, DEFAULT_PANEL_ID).name });
+                available.push(resolveTicketPanel(config, DEFAULT_PANEL_ID));
             }
             for (const [id, panel] of Object.entries(config?.ticketPanels || {})) {
-                available.push({ id, name: panel.name || id });
+                available.push(resolveTicketPanel(config, id));
             }
 
             if (available.length === 0) {
@@ -189,19 +222,21 @@ export default {
 
             const panelChannel = interaction.options.getChannel("panel_channel");
             const panelMessage = interaction.options.getString("panel_message");
+            const panelColor = normalizePanelColor(interaction.options.getString("panel_color"));
             const rows = [];
             for (let i = 0; i < chosen.length; i += 5) {
                 rows.push(new ActionRowBuilder().addComponents(
                     chosen.slice(i, i + 5).map((p) => new ButtonBuilder()
                         .setCustomId(panelCustomId(p.id))
                         .setLabel(p.name.slice(0, 80))
-                        .setStyle(ButtonStyle.Primary)),
+                        .setStyle(normalizePanelStyle(p.buttonStyle))
+                        .setEmoji(p.buttonEmoji || '📩')),
                 ));
             }
 
             try {
                 await panelChannel.send({
-                    embeds: [createEmbed({ title: "Support Tickets", description: panelMessage, color: getColor('info') })],
+                    embeds: [createEmbed({ title: "Support Tickets", description: panelMessage, color: panelColor || getColor('info') })],
                     components: rows,
                 });
                 return await InteractionHelper.safeEditReply(interaction, {
@@ -246,19 +281,22 @@ const panelMessage = interaction.options.getString("panel_message") || "Click th
 "Create Ticket";
             const maxTicketsPerUser = interaction.options.getInteger("max_tickets_per_user") || 3;
 const dmOnClose = interaction.options.getBoolean("dm_on_close") !== false;
+                        const buttonEmoji = interaction.options.getString("button_emoji")?.trim() || '📩';
+                        const buttonStyle = interaction.options.getString("button_style") || 'Primary';
+                        const panelColor = normalizePanelColor(interaction.options.getString("panel_color"));
 
             const setupEmbed = createEmbed({ 
                 title: isExtraPanel ? `${panelName} Tickets` : "Support Tickets", 
 description: panelMessage,
-                color: getColor('info')
+                            color: panelColor || getColor('info')
             });
 
             const ticketButton = new ActionRowBuilder().addComponents(
                 new ButtonBuilder()
                     .setCustomId(panelCustomId(extraPanelId))
 .setLabel(buttonLabel)
-                    .setStyle(ButtonStyle.Primary)
-                    .setEmoji("📩"),
+                    .setStyle(normalizePanelStyle(buttonStyle))
+                    .setEmoji(buttonEmoji),
             );
 
             try {
@@ -279,6 +317,9 @@ description: panelMessage,
                                 messageId: sentPanel?.id || null,
                                 message: panelMessage,
                                 buttonLabel,
+                                buttonEmoji,
+                                buttonStyle,
+                                panelColor,
                                 categoryId: categoryChannel ? categoryChannel.id : null,
                                 closedCategoryId: closedCategoryChannel ? closedCategoryChannel.id : null,
                                 staffRoleId: staffRole ? staffRole.id : null,
@@ -294,6 +335,9 @@ description: panelMessage,
                     currentConfig.ticketPanelMessageId = sentPanel?.id || null;
                     currentConfig.ticketPanelMessage = panelMessage;
                     currentConfig.ticketButtonLabel = buttonLabel;
+                    currentConfig.ticketButtonEmoji = buttonEmoji;
+                    currentConfig.ticketButtonStyle = buttonStyle;
+                    currentConfig.ticketPanelColor = panelColor;
                     currentConfig.maxTicketsPerUser = maxTicketsPerUser;
                     currentConfig.dmOnClose = dmOnClose;
                     }

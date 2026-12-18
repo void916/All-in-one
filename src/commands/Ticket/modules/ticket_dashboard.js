@@ -29,6 +29,7 @@ import {
     formatPanelStatusField,
 } from '../../../utils/panelStatus.js';
 import { startDashboardSession } from '../../../utils/dashboardSession.js';
+import { normalizePanelStyle, normalizePanelColor } from '../../../utils/ticket/ticketPanels.js';
 
 function buildButtonRow(guildConfig, guildId, disabled = false, panelStatus = null) {
     const dmEnabled = guildConfig.dmOnClose !== false;
@@ -83,7 +84,7 @@ function buildPanelEmbed(config) {
     return new EmbedBuilder()
         .setTitle('Support Tickets')
         .setDescription(config.ticketPanelMessage || 'Click the button below to create a support ticket.')
-        .setColor(getColor('info'));
+        .setColor(normalizePanelColor(config.ticketPanelColor) || getColor('info'));
 }
 
 function buildPanelButtonRow(config) {
@@ -91,8 +92,8 @@ function buildPanelButtonRow(config) {
         new ButtonBuilder()
             .setCustomId('create_ticket')
             .setLabel(config.ticketButtonLabel || 'Create Ticket')
-            .setStyle(ButtonStyle.Primary)
-            .setEmoji('📩'),
+            .setStyle(normalizePanelStyle(config.ticketButtonStyle))
+            .setEmoji(config.ticketButtonEmoji || '📩'),
     );
 }
 
@@ -161,6 +162,9 @@ function buildDashboardEmbed(config, guild, panelStatus = null, ticketStats = nu
             { name: '\u200B', value: '\u200B', inline: true },
             { name: 'Panel Message', value: panelMsg, inline: false },
             { name: 'Button Label', value: btnLabel, inline: true },
+            { name: 'Button Emoji', value: `\`${config.ticketButtonEmoji || '📩'}\``, inline: true },
+            { name: 'Button Style', value: `\`${config.ticketButtonStyle || 'Primary'}\``, inline: true },
+            { name: 'Panel Color', value: `\`${config.ticketPanelColor || '#5865F2'}\``, inline: true },
             { name: 'Max Tickets/User', value: String(config.maxTicketsPerUser || 3), inline: true },
             { name: 'DM on Close', value: config.dmOnClose !== false ? 'Enabled' : 'Disabled', inline: true },
             { name: 'Ticket Logs Channel', value: ticketLogsChannel, inline: true },
@@ -189,6 +193,21 @@ function buildSelectMenu(guildId) {
                 .setDescription('Change the label on the Create Ticket button')
                 .setValue('button_label')
                 .setEmoji('🏷️'),
+            new StringSelectMenuOptionBuilder()
+                .setLabel('Edit Button Emoji')
+                .setDescription('Change the emoji on the ticket button')
+                .setValue('button_emoji')
+                .setEmoji('😀'),
+            new StringSelectMenuOptionBuilder()
+                .setLabel('Change Button Style')
+                .setDescription('Choose primary, secondary, success, or danger')
+                .setValue('button_style')
+                .setEmoji('🎨'),
+            new StringSelectMenuOptionBuilder()
+                .setLabel('Change Panel Color')
+                .setDescription('Set the ticket panel embed color')
+                .setValue('panel_color')
+                .setEmoji('🌈'),
             new StringSelectMenuOptionBuilder()
                 .setLabel('Change Open Tickets Category')
                 .setDescription('Category where new tickets are created')
@@ -299,6 +318,15 @@ export default {
                         case 'button_label':
                             await handleButtonLabel(selectInteraction, interaction, guildConfig, guildId, client);
                             break;
+                        case 'button_emoji':
+                            await handleButtonEmoji(selectInteraction, interaction, guildConfig, guildId, client);
+                            break;
+                        case 'button_style':
+                            await handleButtonStyle(selectInteraction, interaction, guildConfig, guildId, client);
+                            break;
+                        case 'panel_color':
+                            await handlePanelColor(selectInteraction, interaction, guildConfig, guildId, client);
+                            break;
                         case 'staff_role':
                             await handleStaffRole(selectInteraction, interaction, guildConfig, guildId, client);
                             break;
@@ -396,6 +424,120 @@ async function handlePanelMessage(selectInteraction, rootInteraction, guildConfi
         flags: MessageFlags.Ephemeral,
     });
 
+    await refreshDashboard(rootInteraction, guildConfig, guildId, client);
+}
+
+async function handleButtonEmoji(selectInteraction, rootInteraction, guildConfig, guildId, client) {
+    const modal = new ModalBuilder()
+        .setCustomId('ticket_cfg_btn_emoji')
+        .setTitle('😀 Edit Button Emoji')
+        .addComponents(
+            new ActionRowBuilder().addComponents(
+                new TextInputBuilder()
+                    .setCustomId('btn_emoji_input')
+                    .setLabel('Emoji')
+                    .setStyle(TextInputStyle.Short)
+                    .setValue(guildConfig.ticketButtonEmoji || '📩')
+                    .setMaxLength(100)
+                    .setRequired(true)
+                    .setPlaceholder('🎫'),
+            ),
+        );
+
+    await selectInteraction.showModal(modal);
+    const submitted = await selectInteraction.awaitModalSubmit({
+        filter: i => i.customId === 'ticket_cfg_btn_emoji' && i.user.id === selectInteraction.user.id,
+        time: 120_000,
+    }).catch(() => null);
+    if (!submitted) return;
+
+    const emoji = submitted.fields.getTextInputValue('btn_emoji_input').trim();
+    guildConfig.ticketButtonEmoji = emoji;
+    await setGuildConfig(client, guildId, guildConfig);
+    const panelUpdated = await updateLivePanel(client, rootInteraction.guild, guildConfig, guildId);
+    await submitted.reply({
+        embeds: [successEmbed('Button Emoji Updated', `The ticket button emoji is now ${emoji}.${panelUpdated ? '\nThe live panel has also been refreshed.' : ''}`)],
+        flags: MessageFlags.Ephemeral,
+    });
+    await refreshDashboard(rootInteraction, guildConfig, guildId, client);
+}
+
+async function handleButtonStyle(selectInteraction, rootInteraction, guildConfig, guildId, client) {
+    const modal = new ModalBuilder()
+        .setCustomId('ticket_cfg_btn_style')
+        .setTitle('🎨 Change Button Style')
+        .addComponents(
+            new ActionRowBuilder().addComponents(
+                new TextInputBuilder()
+                    .setCustomId('btn_style_input')
+                    .setLabel('Primary, Secondary, Success, or Danger')
+                    .setStyle(TextInputStyle.Short)
+                    .setValue(guildConfig.ticketButtonStyle || 'Primary')
+                    .setMaxLength(9)
+                    .setRequired(true)
+                    .setPlaceholder('Primary'),
+            ),
+        );
+
+    await selectInteraction.showModal(modal);
+    const submitted = await selectInteraction.awaitModalSubmit({
+        filter: i => i.customId === 'ticket_cfg_btn_style' && i.user.id === selectInteraction.user.id,
+        time: 120_000,
+    }).catch(() => null);
+    if (!submitted) return;
+
+    const style = submitted.fields.getTextInputValue('btn_style_input').trim();
+    if (!['primary', 'secondary', 'success', 'danger'].includes(style.toLowerCase())) {
+        await replyUserError(submitted, { type: ErrorTypes.VALIDATION, message: 'Choose Primary, Secondary, Success, or Danger.' });
+        return;
+    }
+    const normalized = style[0].toUpperCase() + style.slice(1).toLowerCase();
+    guildConfig.ticketButtonStyle = normalized;
+    await setGuildConfig(client, guildId, guildConfig);
+    const panelUpdated = await updateLivePanel(client, rootInteraction.guild, guildConfig, guildId);
+    await submitted.reply({
+        embeds: [successEmbed('Button Style Updated', `The ticket button style is now **${normalized}**.${panelUpdated ? '\nThe live panel has also been refreshed.' : ''}`)],
+        flags: MessageFlags.Ephemeral,
+    });
+    await refreshDashboard(rootInteraction, guildConfig, guildId, client);
+}
+
+async function handlePanelColor(selectInteraction, rootInteraction, guildConfig, guildId, client) {
+    const modal = new ModalBuilder()
+        .setCustomId('ticket_cfg_panel_color')
+        .setTitle('🌈 Change Panel Color')
+        .addComponents(
+            new ActionRowBuilder().addComponents(
+                new TextInputBuilder()
+                    .setCustomId('panel_color_input')
+                    .setLabel('Hex color')
+                    .setStyle(TextInputStyle.Short)
+                    .setValue(guildConfig.ticketPanelColor || '#5865F2')
+                    .setMaxLength(7)
+                    .setRequired(true)
+                    .setPlaceholder('#5865F2'),
+            ),
+        );
+
+    await selectInteraction.showModal(modal);
+    const submitted = await selectInteraction.awaitModalSubmit({
+        filter: i => i.customId === 'ticket_cfg_panel_color' && i.user.id === selectInteraction.user.id,
+        time: 120_000,
+    }).catch(() => null);
+    if (!submitted) return;
+
+    const color = normalizePanelColor(submitted.fields.getTextInputValue('panel_color_input'));
+    if (!color) {
+        await replyUserError(submitted, { type: ErrorTypes.VALIDATION, message: 'Enter a 6-digit hex color, such as `#5865F2`.' });
+        return;
+    }
+    guildConfig.ticketPanelColor = color;
+    await setGuildConfig(client, guildId, guildConfig);
+    const panelUpdated = await updateLivePanel(client, rootInteraction.guild, guildConfig, guildId);
+    await submitted.reply({
+        embeds: [successEmbed('Panel Color Updated', `The ticket panel color is now **${color}**.${panelUpdated ? '\nThe live panel has also been refreshed.' : ''}`)],
+        flags: MessageFlags.Ephemeral,
+    });
     await refreshDashboard(rootInteraction, guildConfig, guildId, client);
 }
 
@@ -953,6 +1095,9 @@ async function handleDeleteSystem(btnInteraction, rootInteraction, guildConfig, 
         'ticketClosedCategoryId',
         'ticketPanelMessage',
         'ticketButtonLabel',
+        'ticketButtonEmoji',
+        'ticketButtonStyle',
+        'ticketPanelColor',
         'maxTicketsPerUser',
         'dmOnClose',
     ];
