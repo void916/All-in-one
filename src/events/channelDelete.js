@@ -1,3 +1,4 @@
+import { AuditLogEvent } from 'discord.js';
 import { 
     getJoinToCreateConfig, 
     removeJoinToCreateTrigger,
@@ -7,10 +8,22 @@ import {
 } from '../utils/database.js';
 import { getServerCounters, saveServerCounters } from '../services/serverstatsService.js';
 import { logger } from '../utils/logger.js';
+import { handleAntiNukeAction } from '../services/protection/securityProtectionService.js';
 
 export default {
     name: 'channelDelete',
     async execute(channel, client) {
+        if (channel.guild) {
+            try {
+                await handleAntiNukeAction(channel.guild, AuditLogEvent.ChannelDelete, channel.id);
+            } catch (error) {
+                logger.error('Anti-nuke channel deletion check failed', {
+                    guildId: channel.guild.id,
+                    channelId: channel.id,
+                    error: error.message,
+                });
+            }
+        }
         
         if (channel.type === 0 && channel.guild) {
             try {

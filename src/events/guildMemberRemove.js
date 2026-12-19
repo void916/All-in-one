@@ -7,6 +7,8 @@ import { getServerCounters, updateCounter } from '../services/serverstatsService
 import { getGuildBirthdays, deleteBirthday } from '../utils/database.js';
 import { deleteUserLevelData } from '../services/leveling/leveling.js';
 import { logger } from '../utils/logger.js';
+import { AuditLogEvent } from 'discord.js';
+import { handleAntiNukeAction } from '../services/protection/securityProtectionService.js';
 
 export default {
   name: Events.GuildMemberRemove,
@@ -15,6 +17,7 @@ export default {
   async execute(member) {
     try {
         const { guild, user } = member;
+        await handleAntiNukeAction(guild, AuditLogEvent.MemberKick, user.id);
         
         const welcomeConfig = await getWelcomeConfig(member.client, guild.id);
         

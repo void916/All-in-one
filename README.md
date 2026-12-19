@@ -28,6 +28,7 @@ TitanBot offers a complete suite of tools for Discord server management and comm
 - **Mass Actions** - Bulk ban/kick capabilities
 - **User Notes** - Keep detailed moderation records
 - **Case Management** - View and track all mod actions
+- **Server Protection** - Join-raid quarantine, anti-nuke audit alerts, and configurable link/invite/term filtering
 
 ### Economy System
 - **Shop & Inventory** - Buy and manage items
@@ -85,6 +86,15 @@ TitanBot offers a complete suite of tools for Discord server management and comm
 </td>
 </tr>
 </table>
+
+### Server Protection Setup
+- `/protection raid enable` detects rapid joins and assigns a preconfigured quarantine role; moderators remove that role manually when safe.
+- `/protection nuke enable` watches channel/role deletions and member kicks/bans; it alerts staff and can optionally remove one configured role.
+- `/protection content enable` filters Discord invites, configured blocked phrases/domains, and suspicious platform-impersonation links. Review `/protection content status` and allowlist legitimate domains if needed.
+- `/antispam enable` configures message-rate, repeated-message, and mention-flood limits.
+- `/verification setup` configures the existing member verification flow.
+
+These safeguards are disabled until configured by a member with **Manage Server**. Anti-nuke starts in alert-only mode unless a role-removal response is explicitly selected.
 
 <a name="quick-setup"></a>
 ## Quick Setup (Recommended for non-coders)
