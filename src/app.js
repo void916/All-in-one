@@ -1,5 +1,5 @@
 ﻿import 'dotenv/config';
-import { Client, Collection, GatewayIntentBits } from 'discord.js';
+import { Client, Collection, GatewayIntentBits, SimpleShardingStrategy } from 'discord.js';
 import { REST } from '@discordjs/rest';
 import express from 'express';
 import cron from 'node-cron';
@@ -33,6 +33,16 @@ class TitanBot extends Client {
 
         GatewayIntentBits.GuildBans,                    
       ],
+      ws: {
+        // discord.js v14 ignores ws.properties, so set the identify browser here (mobile status icon).
+        buildStrategy: (manager) => {
+          manager.options.identifyProperties = {
+            ...manager.options.identifyProperties,
+            browser: 'Discord iOS',
+          };
+          return new SimpleShardingStrategy(manager);
+        },
+      },
     });
 
     this.config = config;
