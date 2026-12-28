@@ -139,8 +139,17 @@ const createTicketHandler = {
         .setRequired(true)
         .setMaxLength(1000);
 
-      const actionRow = new ActionRowBuilder().addComponents(reasonInput);
-      modal.addComponents(actionRow);
+      if (panel.questions.length) {
+        modal.addComponents(...panel.questions.map((question, i) => new ActionRowBuilder().addComponents(
+          new TextInputBuilder()
+            .setCustomId(`q${i}`)
+            .setLabel(question)
+            .setStyle(TextInputStyle.Paragraph)
+            .setRequired(true)
+            .setMaxLength(600))));
+      } else {
+        modal.addComponents(new ActionRowBuilder().addComponents(reasonInput));
+      }
 
       await interaction.showModal(modal);
     } catch (error) {
@@ -161,9 +170,14 @@ const createTicketModalHandler = {
       const deferSuccess = await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral });
       if (!deferSuccess) return;
       
-      const reason = interaction.fields.getTextInputValue('reason');
       const config = await getGuildConfig(client, interaction.guildId);
       const panel = resolveTicketPanel(config, args[0]);
+      // Read by field id, so a form opened before the questions changed still works.
+      const answers = [...interaction.fields.fields.values()].map((field) => {
+        const question = field.customId === 'reason' ? null : panel.questions[Number(field.customId.slice(1))] || 'Answer';
+        return question ? `\n**${question}**\n${field.value}` : field.value;
+      });
+      const reason = answers.join('\n');
       const categoryId = panel.categoryId;
       
       const { channel } = await createTicket(
