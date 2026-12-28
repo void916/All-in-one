@@ -21,6 +21,9 @@ export function resolveTicketPanel(config, panelId) {
     return {
       id,
       name: extra.name || id,
+      title: extra.panelTitle || null,
+      ticketTitle: extra.ticketTitle || null,
+      questions: extra.questions || [],
       channelId: extra.channelId || null,
       messageId: extra.messageId || null,
       message: extra.message || null,
@@ -39,6 +42,9 @@ export function resolveTicketPanel(config, panelId) {
   return {
     id: DEFAULT_PANEL_ID,
     name: 'Support',
+    title: config?.ticketPanelTitle || null,
+    ticketTitle: config?.ticketTitle || null,
+    questions: config?.ticketQuestions || [],
     channelId: config?.ticketPanelChannelId || null,
     messageId: config?.ticketPanelMessageId || null,
     message: config?.ticketPanelMessage || null,
