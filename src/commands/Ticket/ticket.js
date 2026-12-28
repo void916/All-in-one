@@ -153,6 +153,16 @@ export default {
         )
         .addSubcommand((subcommand) =>
             subcommand
+                .setName("customize")
+                .setDescription("Set your own titles, questions and button emoji.")
+                .addStringOption((o) => o.setName("panel").setDescription("Panel name (leave empty for the first panel)").setMaxLength(30))
+                .addStringOption((o) => o.setName("panel_title").setDescription("Title on the panel, exactly as typed").setMaxLength(200))
+                .addStringOption((o) => o.setName("ticket_title").setDescription("Title inside each new ticket").setMaxLength(200))
+                .addStringOption((o) => o.setName("questions").setDescription("Up to 5 questions, separated by |").setMaxLength(300))
+                .addStringOption((o) => o.setName("button_emoji").setDescription("Emoji for the button").setMaxLength(100)),
+        )
+        .addSubcommand((subcommand) =>
+            subcommand
                 .setName("dashboard")
                 .setDescription("Open the interactive ticket system dashboard"),
         ),
@@ -181,6 +191,38 @@ export default {
 
         if (subcommand === "dashboard") {
             return ticketConfig.execute(interaction, config, client);
+        }
+
+        if (subcommand === "customize") {
+            const config = await getGuildConfig(client, interaction.guildId);
+            const wanted = interaction.options.getString("panel");
+            const id = wanted ? slugifyPanelName(wanted) : DEFAULT_PANEL_ID;
+            const isDefault = id === DEFAULT_PANEL_ID;
+            const target = isDefault ? config : config?.ticketPanels?.[id];
+            if (!target) {
+                return await replyUserError(interaction, { type: ErrorTypes.VALIDATION, message: 'No panel with that name. Create it with `/ticket setup` first.' });
+            }
+            const panelTitle = interaction.options.getString("panel_title")?.trim();
+            const ticketTitle = interaction.options.getString("ticket_title")?.trim();
+            const rawQuestions = interaction.options.getString("questions");
+            const emoji = interaction.options.getString("button_emoji")?.trim();
+            if (emoji && !/^(<a?:\w{2,32}:\d{17,20}>|[\p{Extended_Pictographic}\p{Regional_Indicator}\u200d\ufe0f\u{1f3fb}-\u{1f3ff}]+)$/u.test(emoji)) {
+                return await replyUserError(interaction, { type: ErrorTypes.VALIDATION, message: 'Use a single emoji, or a custom emoji from this server.' });
+            }
+            if (rawQuestions) {
+                const questions = rawQuestions.split('|').map((q) => q.trim()).filter(Boolean);
+                if (questions.length > 5 || questions.some((q) => q.length > 45)) {
+                    return await replyUserError(interaction, { type: ErrorTypes.VALIDATION, message: 'Use up to 5 questions, each 45 characters or fewer.' });
+                }
+                target[isDefault ? 'ticketQuestions' : 'questions'] = questions;
+            }
+            if (panelTitle) target[isDefault ? 'ticketPanelTitle' : 'panelTitle'] = panelTitle;
+            if (ticketTitle) target.ticketTitle = ticketTitle;
+            if (emoji) target[isDefault ? 'ticketButtonEmoji' : 'buttonEmoji'] = emoji;
+            await setGuildConfig(client, interaction.guildId, config);
+            return await InteractionHelper.safeEditReply(interaction, {
+                embeds: [successEmbed("Ticket Panel Updated", "Questions and ticket titles apply to new tickets now. For a new panel title or emoji, repost the panel.")],
+            });
         }
 
         if (subcommand === "multipanel") {
@@ -236,7 +278,7 @@ export default {
 
             try {
                 await panelChannel.send({
-                    embeds: [createEmbed({ title: "Support Tickets", description: panelMessage, color: panelColor || getColor('info') })],
+                    embeds: [createEmbed({ title: chosen[0].title || "Support", description: panelMessage, color: panelColor || getColor('info') })],
                     components: rows,
                 });
                 return await InteractionHelper.safeEditReply(interaction, {
@@ -286,7 +328,7 @@ const dmOnClose = interaction.options.getBoolean("dm_on_close") !== false;
                         const panelColor = normalizePanelColor(interaction.options.getString("panel_color"));
 
             const setupEmbed = createEmbed({ 
-                title: isExtraPanel ? `${panelName} Tickets` : "Support Tickets", 
+                title: isExtraPanel ? (panelName || "Support") : (existingConfig?.ticketPanelTitle || "Support"), 
 description: panelMessage,
                             color: panelColor || getColor('info')
             });
