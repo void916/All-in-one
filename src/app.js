@@ -2,6 +2,7 @@
 import { Client, Collection, GatewayIntentBits, SimpleShardingStrategy } from 'discord.js';
 import { REST } from '@discordjs/rest';
 import express from 'express';
+import { attachDashboard } from './dashboard.js';
 import cron from 'node-cron';
 
 import config from './config/application.js';
@@ -161,6 +162,8 @@ class TitanBot extends Client {
       requestCounts.set(ip, times);
       next();
     });
+
+    attachDashboard(app, this);
 
     app.get('/health', (req, res) => {
       const dbStatus = this.db?.getStatus?.() || { isDegraded: 'unknown' };
