@@ -4,6 +4,7 @@ import { REST } from '@discordjs/rest';
 import express from 'express';
 import { attachDashboard } from './dashboard.js';
 import cron from 'node-cron';
+import { checkTicketAutoClose } from './services/ticketAutoClose.js';
 
 import config from './config/application.js';
 import { initializeDatabase } from './utils/database.js';
@@ -259,6 +260,7 @@ class TitanBot extends Client {
   setupCronJobs() {
     cron.schedule('0 6 * * *', runSafeTask('birthday_check', () => checkBirthdays(this)));
     cron.schedule('* * * * *', runSafeTask('giveaway_check', () => checkGiveaways(this)));
+    cron.schedule('*/10 * * * *', runSafeTask('ticket_autoclose', () => checkTicketAutoClose(this)));
     cron.schedule('*/15 * * * *', runSafeTask('counter_update', () => this.updateAllCounters()));
   }
 
