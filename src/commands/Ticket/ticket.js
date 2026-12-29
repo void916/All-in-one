@@ -163,6 +163,12 @@ export default {
         )
         .addSubcommand((subcommand) =>
             subcommand
+                .setName("autoclose")
+                .setDescription("Auto-close all inactive tickets.")
+                .addIntegerOption((o) => o.setName("hours").setDescription("Hours without a message before closing (0 turns it off)").setMinValue(0).setMaxValue(720).setRequired(true)),
+        )
+        .addSubcommand((subcommand) =>
+            subcommand
                 .setName("dashboard")
                 .setDescription("Open the interactive ticket system dashboard"),
         ),
@@ -191,6 +197,19 @@ export default {
 
         if (subcommand === "dashboard") {
             return ticketConfig.execute(interaction, config, client);
+        }
+
+        if (subcommand === "autoclose") {
+            const hours = interaction.options.getInteger("hours");
+            const guildConfig = await getGuildConfig(client, interaction.guildId);
+            guildConfig.ticketAutoCloseHours = hours;
+            guildConfig.ticketAutoCloseEnabledAt = new Date().toISOString();
+            await setGuildConfig(client, interaction.guildId, guildConfig);
+            return await InteractionHelper.safeEditReply(interaction, {
+                embeds: [successEmbed("Ticket Auto-Close", hours > 0
+                    ? `All open tickets will close after ${hours} hour(s) with no messages from a person. The countdown starts now.`
+                    : "Auto-close is turned off.")],
+            });
         }
 
         if (subcommand === "customize") {
