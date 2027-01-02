@@ -4,6 +4,7 @@ import { InteractionHelper } from '../../utils/interactionHelper.js';
 
 import report from './modules/report.js';
 import reportSetchannel from './modules/report_setchannel.js';
+import { setupCallMod } from './callmod.js';
 
 export default {
     data: new SlashCommandBuilder()
@@ -39,6 +40,24 @@ export default {
                         .addChannelTypes(ChannelType.GuildText)
                         .setRequired(true),
                 ),
+        )
+        .addSubcommand(subcommand =>
+            subcommand
+                .setName('modsetup')
+                .setDescription('Set the channel and role for /callmod. (Manage Server required)')
+                .addChannelOption(option =>
+                    option
+                        .setName('channel')
+                        .setDescription('Where the alerts go.')
+                        .addChannelTypes(ChannelType.GuildText)
+                        .setRequired(true),
+                )
+                .addRoleOption(option =>
+                    option
+                        .setName('role')
+                        .setDescription('Who gets pinged.')
+                        .setRequired(true),
+                ),
         ),
     category: 'Utility',
 
@@ -51,6 +70,10 @@ export default {
 
         if (subcommand === 'setchannel') {
             return await reportSetchannel.execute(interaction, config, client);
+        }
+
+        if (subcommand === 'modsetup') {
+            return await setupCallMod(interaction, client);
         }
 
         return await replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: 'Unknown subcommand.' });
